@@ -1,6 +1,7 @@
 import type { Template } from "../types";
 
 import bookable from "./bookable";
+import heliovane from "./heliovane";
 
 type Templates = {
     version: string;
@@ -10,7 +11,8 @@ type Templates = {
 const templates: Templates = {
     version: '2',
     templates: [
-        bookable
+        bookable,
+        heliovane
     ],
 }
 

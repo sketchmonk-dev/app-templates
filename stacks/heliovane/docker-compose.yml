@@ -1,0 +1,105 @@
+name: ${NAME:-heliovane}
+x-backend-env: &backend-env
+  DATABASE_URL: postgres://${DB_USER:-heliovane}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-heliovane}
+  ENCRYPTION_MASTER_KEY: ${ENCRYPTION_MASTER_KEY}
+  EMBEDDINGS_PROVIDER: ${EMBEDDINGS_PROVIDER:-}
+  EMBEDDINGS_MODEL: ${EMBEDDINGS_MODEL:-}
+  EMBEDDINGS_API_KEY: ${EMBEDDINGS_API_KEY:-}
+  EMBEDDINGS_OLLAMA_URL: ${EMBEDDINGS_OLLAMA_URL:-}
+  RESEND_API_KEY: ${RESEND_API_KEY:-}
+  EMAIL_FROM: ${EMAIL_FROM:-}
+services:
+  postgres:
+    hostname: ${NAME:-heliovane}-postgres
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-heliovane}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME:-heliovane}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - private
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-heliovane} -d ${DB_NAME:-heliovane}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  api:
+    hostname: ${NAME:-heliovane}-api
+    image: ${API_IMAGE}:${VERSION}
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+      BETTER_AUTH_URL: https://${HOSTNAME}
+    networks:
+      - public
+      - private
+    labels:
+      caddy_0: ${HOSTNAME}
+      caddy_0.handle: /api/*
+      caddy_0.handle.reverse_proxy: "{{ upstreams 3000 }}"
+      caddy_0.handle.reverse_proxy.flush_interval: "-1"
+    depends_on:
+      migration:
+        condition: service_completed_successfully
+  worker:
+    hostname: ${NAME:-heliovane}-worker
+    image: ${WORKER_IMAGE}:${VERSION}
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment: *backend-env
+    networks:
+      - private
+    depends_on:
+      migration:
+        condition: service_completed_successfully
+  web:
+    hostname: ${NAME:-heliovane}-web
+    image: ${WEB_IMAGE}:${VERSION}
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ":80"
+    networks:
+      - public
+    labels:
+      caddy: ${HOSTNAME}
+      caddy.handle: /*
+      caddy.handle.reverse_proxy: "{{ upstreams 80 }}"
+  migration:
+    hostname: ${NAME:-heliovane}-migration
+    image: ${MIGRATION_IMAGE}:${VERSION}
+    environment:
+      DATABASE_URL: postgres://${DB_USER:-heliovane}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-heliovane}
+    networks:
+      - private
+    depends_on:
+      postgres:
+        condition: service_healthy
+  backup:
+    hostname: ${NAME:-heliovane}-backup
+    image: ${BACKUP_IMAGE}:${VERSION}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://${DB_USER:-heliovane}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-heliovane}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+      BACKUP_DEADMAN_URL: ${BACKUP_DEADMAN_URL:-}
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+    networks:
+      - private
+    depends_on:
+      postgres:
+        condition: service_healthy
+volumes:
+  postgres_data:
+networks:
+  public:
+    external: true
+  private:
