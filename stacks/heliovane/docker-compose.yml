@@ -8,6 +8,18 @@ x-backend-env: &backend-env
   EMBEDDINGS_OLLAMA_URL: ${EMBEDDINGS_OLLAMA_URL:-}
   RESEND_API_KEY: ${RESEND_API_KEY:-}
   EMAIL_FROM: ${EMAIL_FROM:-}
+  # Deployment Settings the Superadmin saves in the app; .env values above win, one group at a time.
+  SETTINGS_FILE: /settings/settings.yaml
+# Backups: set here they win over the settings file; empty leaves them to the Superadmin.
+x-backup-settings: &backup-settings
+  BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+  BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+  BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+  AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+  AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+  AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-}
+  BACKUP_DEADMAN_URL: ${BACKUP_DEADMAN_URL:-}
+  BACKUP_HOUR: ${BACKUP_HOUR:-}
 services:
   postgres:
     hostname: ${NAME:-heliovane}-postgres
@@ -31,9 +43,13 @@ services:
     image: ${API_IMAGE}:${VERSION}
     restart: unless-stopped
     environment:
-      <<: *backend-env
+      <<: [*backend-env, *backup-settings]
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
       BETTER_AUTH_URL: https://${HOSTNAME}
+      BACKUP_STATUS_DIR: /backup-status
+    volumes:
+      - settings:/settings # the only writer
+      - backup-status:/backup-status
     networks:
       - public
       - private
@@ -51,6 +67,8 @@ services:
     restart: unless-stopped
     stop_grace_period: 60s
     environment: *backend-env
+    volumes:
+      - settings:/settings:ro
     networks:
       - private
     depends_on:
@@ -83,15 +101,20 @@ services:
     image: ${BACKUP_IMAGE}:${VERSION}
     restart: unless-stopped
     environment:
+      <<: *backup-settings
+      PGHOST: postgres
+      PGUSER: ${DB_USER:-heliovane}
+      PGPASSWORD: ${DB_PASSWORD}
+      PGDATABASE: ${DB_NAME:-heliovane}
+      # Read only by images from before the settings file, so an older VERSION still backs up.
       DATABASE_URL: postgres://${DB_USER:-heliovane}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-heliovane}
-      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
-      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
-      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
-      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
-      BACKUP_DEADMAN_URL: ${BACKUP_DEADMAN_URL:-}
-      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+      SETTINGS_FILE: /settings/settings.yaml
+      BACKUP_STATUS_DIR: /backup-status
+      # Decrypts the backup settings saved in the app.
+      ENCRYPTION_MASTER_KEY: ${ENCRYPTION_MASTER_KEY}
+    volumes:
+      - settings:/settings:ro
+      - backup-status:/backup-status
     networks:
       - private
     depends_on:
@@ -99,6 +122,8 @@ services:
         condition: service_healthy
 volumes:
   postgres_data:
+  settings:
+  backup-status:
 networks:
   public:
     external: true

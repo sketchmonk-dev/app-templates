@@ -92,13 +92,13 @@ const template: Template = {
       name: "ENCRYPTION_MASTER_KEY",
       label: "Encryption Master Key",
       description:
-        "keyId:base64 of 32 random bytes, e.g. `k1:` followed by `openssl rand -base64 32`. Keep a copy: stored credentials cannot be decrypted without it.",
+        "keyId:base64 of 32 random bytes, e.g. `k1:` followed by `openssl rand -base64 32`. Keep a copy outside the server: saved settings and stored credentials cannot be decrypted without it.",
     },
     {
       name: "RESEND_API_KEY",
       label: "Resend API Key",
       description:
-        "For password reset and invitation emails. Set with Email From, or leave both empty to log the links instead.",
+        "For password reset and invitation emails, with Email From. Optional: leave empty to set it up later in the app's Superadmin panel, where it can be changed.",
     },
     {
       name: "EMAIL_FROM",
@@ -108,7 +108,8 @@ const template: Template = {
     {
       name: "EMBEDDINGS_PROVIDER",
       label: "Embeddings Provider",
-      description: "Embedding provider for knowledge search.",
+      description:
+        "Embedding provider for knowledge search. Optional: leave empty to set it up later in the app's Superadmin panel, where it can be changed.",
       select: [
         { text: "None (full-text search only)", value: "", default: true },
         { text: "Gemini", value: "gemini" },
@@ -135,7 +136,7 @@ const template: Template = {
       name: "BACKUP_AGE_RECIPIENT",
       label: "Backup Public Key",
       description:
-        "age public key (age1...) that nightly backups are encrypted to. Backups fail until all backup settings are set.",
+        "age public key (age1...) that nightly backups are encrypted to. Optional: leave empty to set it up later in the app's Superadmin panel, where it can be changed. Set here, every backup field is then read-only in the app.",
     },
     {
       name: "BACKUP_S3_BUCKET",
@@ -160,14 +161,14 @@ const template: Template = {
     {
       name: "AWS_DEFAULT_REGION",
       label: "Backup Region",
-      description: "e.g. us-east-1 for AWS, auto for Cloudflare R2.",
-      default: "us-east-1",
+      description:
+        "e.g. us-east-1 for AWS, auto for Cloudflare R2. Empty means us-east-1.",
     },
     {
       name: "BACKUP_DEADMAN_URL",
       label: "Backup Ping URL",
       description:
-        "Required for backups. Dead-man's switch URL (e.g. healthchecks.io).",
+        "Optional dead-man's switch URL (e.g. healthchecks.io), pinged after each backup.",
     },
   ],
 };
